@@ -1,0 +1,6 @@
+SELECT DISTINCT ?peak ?name ?coord ?alias ?area WHERE {
+  ?peak wdt:P31 wd:Q8502 ; wdt:P17 wd:Q17 ; wdt:P625 ?coord ; rdfs:label ?name .
+  FILTER(LANG(?name) = "ja")
+  OPTIONAL { ?peak skos:altLabel ?alias . FILTER(LANG(?alias) = "ja") }
+  OPTIONAL { ?peak wdt:P4552 ?range . ?range rdfs:label ?area . FILTER(LANG(?area) = "ja") }
+}

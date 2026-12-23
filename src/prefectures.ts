@@ -1,0 +1,21 @@
+// Order follows JIS X 0401. Region and prefecture identifiers follow Powdercrawl.
+const groups = {
+  hokkaido: '北海道:hokkaido',
+  tohoku: '青森県:aomori 岩手県:iwate 宮城県:miyagi 秋田県:akita 山形県:yamagata 福島県:fukushima',
+  kanto: '茨城県:ibaraki 栃木県:tochigi 群馬県:gunma 埼玉県:saitama 千葉県:chiba 東京都:tokyo 神奈川県:kanagawa',
+  chubu:
+    '新潟県:niigata 富山県:toyama 石川県:ishikawa 福井県:fukui 山梨県:yamanashi 長野県:nagano 岐阜県:gifu 静岡県:shizuoka 愛知県:aichi',
+  kinki: '三重県:mie 滋賀県:shiga 京都府:kyoto 大阪府:osaka 兵庫県:hyogo 奈良県:nara 和歌山県:wakayama',
+  chugoku: '鳥取県:tottori 島根県:shimane 岡山県:okayama 広島県:hiroshima 山口県:yamaguchi',
+  shikoku: '徳島県:tokushima 香川県:kagawa 愛媛県:ehime 高知県:kochi',
+  kyushu:
+    '福岡県:fukuoka 佐賀県:saga 長崎県:nagasaki 熊本県:kumamoto 大分県:oita 宮崎県:miyazaki 鹿児島県:kagoshima 沖縄県:okinawa',
+};
+
+export const prefectures = new Map<string, { id: string; code: string; region: string }>();
+for (const [region, group] of Object.entries(groups)) {
+  for (const pair of group.split(' ')) {
+    const [name, id] = pair.split(':');
+    prefectures.set(name, { id, code: String(prefectures.size + 1).padStart(2, '0'), region });
+  }
+}

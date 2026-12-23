@@ -1,0 +1,11 @@
+MountainSet JP
+Copyright 2026 codemountains and contributors
+
+Includes software from Powdercrawl under the Apache License, Version 2.0.
+https://github.com/codemountains/powdercrawl
+
+Powdercrawl
+Copyright 2026 codemountains
+
+The TypeScript extraction and matching rules follow the mountain catalogue
+method used by Hinatopo. The data credits and terms are in data/LICENSE.
