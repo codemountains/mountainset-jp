@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: If you use this dataset, cite it with the release version that you used.
+title: MountainSet JP
+type: dataset
+authors:
+  - name: codemountains
+abstract: >-
+  Names, readings, coordinates, and elevations of mountains in Japan, published
+  as CSV and GeoJSON with permanent IDs and source references.
+repository-code: https://github.com/codemountains/mountainset-jp
+license: CC-BY-4.0
+keywords:
+  - open data
+  - mountains
+  - Japan
+  - gazetteer
+  - GeoJSON

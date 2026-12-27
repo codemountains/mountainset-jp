@@ -1,0 +1,39 @@
+name: Data report / データの修正・追加
+description: Report a wrong value or a missing mountain. / 誤った値や、収録されていない山を報告します。
+title: 'Data: '
+body:
+  - type: input
+    id: mountain
+    attributes:
+      label: Mountain ID / 地点ID
+      description: >-
+        Copy mountain_id from the dataset. For a missing mountain, enter its name and prefecture.
+        / データの mountain_id を記入してください。未収録の山は、山名と都道府県を記入してください。
+      placeholder: mountain-000396
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: Current value / 現在の値
+      description: Name the field and its value. Leave this blank for a missing mountain. / フィールド名と値を記入してください。未収録の山は空欄にします。
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Proposed value / 提案する値
+      description: For a missing mountain, include its reading and coordinates. / 未収録の山は、読みと座標も記入してください。
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence URL / 根拠のURL
+      description: Link to a public source, such as a GSI map or a local government page. / 地理院地図や自治体のページなど、公開された資料のURLを記入してください。
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Dataset version / データ版
+      description: Copy version from metadata.json. / metadata.json の version を記入してください。
+      placeholder: v2026.12.1

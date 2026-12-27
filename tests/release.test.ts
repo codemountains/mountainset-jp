@@ -33,6 +33,7 @@ test('initial edition reproduces all 17,055 Powdercrawl records', { skip: metada
   assert.equal(
     createHash('sha256').update(common).digest('hex'),
     '87180a2f8f87e60dc59fd14fe246493fbb71c99b948a6558525a82eac624671e',
+    'mountains.csv differs from the published v2026.12.1. If you meant to change it, set data/version.txt to the next version.',
   );
 });
 
