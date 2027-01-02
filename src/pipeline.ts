@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parse } from 'csv-parse/sync';
-import { assemble, catalog, locationsCsv, majorCsv, samples } from './catalog.ts';
+import { assemble, candidateLocationsCsv, catalog, majorCsv, samples } from './catalog.ts';
 import { csv } from './csv.ts';
 import { assignPrefectures } from './enrich.ts';
 import { parseMajor } from './major.ts';
@@ -22,7 +22,6 @@ export function save(directory: string, name: string, value: string) {
   renameSync(temp, path);
 }
 
-// Rebuild the two input tables from the large or version-sensitive upstream files.
 export async function extract(cache: string) {
   const major = sources['gsi-major'];
   const csvBody = readFileSync(join(cache, basename(major.csv)));
@@ -31,7 +30,6 @@ export async function extract(cache: string) {
   check(major.areas, sha256(page), major.areas_sha256);
   const peaks = parseMajor(csvBody, page);
   if (peaks.length !== major.points) throw Error('Unexpected major summit count');
-  const summaries = majorCsv(peaks); // merge() adds names to summit objects.
 
   const n03 = sources['mlit-n03'];
   const path = join(cache, n03.file);
@@ -40,7 +38,7 @@ export async function extract(cache: string) {
   check(path, hash.digest('hex'), n03.sha256);
   const places = merge(readNatural('data/natural.csv'), peaks);
   await assignPrefectures(places, path);
-  return { 'major.csv': summaries, 'locations.csv': locationsCsv(places, 'data') };
+  return { 'major.csv': majorCsv(peaks), 'locations.csv': candidateLocationsCsv(places, 'data') };
 }
 
 function json(value: unknown) {

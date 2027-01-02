@@ -5,7 +5,7 @@ import type { Feature, MultiPolygon, Polygon } from 'geojson';
 import KDBush from 'kdbush';
 import { z } from 'zod';
 import { regions } from './major.ts';
-import { distance, key, type Place } from './place.ts';
+import { distance, matchKey, type Place } from './place.ts';
 
 const binding = z.object({ value: z.string().min(1) }).transform(({ value }) => value);
 const result = z.object({
@@ -30,16 +30,20 @@ function uniqueLabels(labels: (string | undefined)[]) {
   return [...new Set(labels.filter((s) => s !== undefined))].sort();
 }
 
-export function enrich(rows: Place[], wikidataPath: string): void {
-  // Freeze the match index before enrichment so new aliases cannot create more matches.
+function indexByName(rows: Place[]): ReadonlyMap<string, ReadonlySet<Place>> {
   const index = new Map<string, Set<Place>>();
   for (const row of rows) {
     for (const spelling of [row.name, ...row.aliases]) {
-      const k = key(spelling);
+      const k = matchKey(spelling);
       if (!index.has(k)) index.set(k, new Set());
       index.get(k)!.add(row);
     }
   }
+  return index;
+}
+
+export function enrich(rows: Place[], wikidataPath: string): void {
+  const originalNames = indexByName(rows);
 
   const data = JSON.parse(readFileSync(wikidataPath, 'utf8'));
   const entries = z.array(result).nonempty().parse(data?.results?.bindings);
@@ -49,7 +53,8 @@ export function enrich(rows: Place[], wikidataPath: string): void {
     const group = items.get(id)!;
     const name = group[0].name.split(' (')[0];
     const points = uniqueLabels(group.map((e) => e.coord)).map(point);
-    const candidates = [...(index.get(key(name)) ?? [])].filter((row) => points.every((p) => distance(row, p) < 500));
+    const sameName = [...(originalNames.get(matchKey(name)) ?? [])];
+    const candidates = sameName.filter((row) => points.every((p) => distance(row, p) < 500));
     if (candidates.length !== 1) continue;
     const row = candidates[0];
     for (const area of uniqueLabels(group.map((e) => e.area)).flatMap(regions)) {
@@ -60,12 +65,30 @@ export function enrich(rows: Place[], wikidataPath: string): void {
       // Alternative labels may also name nearby facilities and entire ranges.
       if (!/^[一-龥々ぁ-ゖァ-ヺー]+(?:山|岳|嶽|峯|峰|嶺|富士|頭|丸|ヌプリ|の塔|ノ塔|笈|ドッケ)$/u.test(alias)) continue;
       if (/(?:鉱山|連山|連峰|三山|霊山)$/u.test(alias)) continue;
-      if (![row.name, ...row.aliases].some((s) => key(s) === key(alias))) row.aliases.push(alias);
+      if (![row.name, ...row.aliases].some((s) => matchKey(s) === matchKey(alias))) row.aliases.push(alias);
     }
   }
 }
 
-// Index the points once and stream the nationwide N03 file one feature per line.
+async function* n03Boundaries(geojsonPath: string) {
+  const input = createReadStream(geojsonPath);
+  try {
+    for await (const line of createInterface({ input, crlfDelay: Infinity })) {
+      if (!line.includes('"N03_001"')) continue;
+      const feature: Feature<Polygon | MultiPolygon> = JSON.parse(line.trim().replace(/,$/, ''));
+      const prefecture = feature.properties?.N03_001;
+      const geometry = feature.geometry;
+      if (typeof prefecture !== 'string' || !prefecture || !['Polygon', 'MultiPolygon'].includes(geometry?.type)) {
+        throw Error('Invalid N03 boundary');
+      }
+      const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+      for (const coordinates of polygons) yield { prefecture, coordinates };
+    }
+  } finally {
+    input.destroy();
+  }
+}
+
 export async function assignPrefectures(rows: Place[], geojsonPath: string): Promise<void> {
   const points = rows.filter((row) => !row.prefectures.length);
   if (!points.length) return;
@@ -73,43 +96,23 @@ export async function assignPrefectures(rows: Place[], geojsonPath: string): Pro
   for (const row of points) index.add(row.longitude, row.latitude);
   index.finish();
 
-  const input = createReadStream(geojsonPath);
-  const lines = createInterface({ input, crlfDelay: Infinity });
-  try {
-    for await (const line of lines) {
-      if (!line.includes('"N03_001"')) continue;
-      const feature: Feature<Polygon | MultiPolygon> = JSON.parse(line.trim().replace(/,$/, ''));
-      const pref = feature.properties?.N03_001;
-      const geometry = feature.geometry;
-      if (typeof pref !== 'string' || !pref || !['Polygon', 'MultiPolygon'].includes(geometry?.type)) {
-        throw Error('Invalid N03 boundary');
-      }
-      const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-      for (const coordinates of polygons) {
-        let west = Infinity,
-          south = Infinity,
-          east = -Infinity,
-          north = -Infinity;
-        for (const [x, y] of coordinates[0]) {
-          west = Math.min(west, x);
-          south = Math.min(south, y);
-          east = Math.max(east, x);
-          north = Math.max(north, y);
-        }
-        for (const i of index.range(west, south, east, north)) {
-          const row = points[i];
-          // Include border points in each adjacent prefecture, once per prefecture.
-          if (
-            !row.prefectures.includes(pref) &&
-            booleanPointInPolygon([row.longitude, row.latitude], { type: 'Polygon', coordinates })
-          ) {
-            row.prefectures.push(pref);
-          }
-        }
-      }
+  for await (const { prefecture, coordinates } of n03Boundaries(geojsonPath)) {
+    let west = Infinity,
+      south = Infinity,
+      east = -Infinity,
+      north = -Infinity;
+    for (const [x, y] of coordinates[0]) {
+      west = Math.min(west, x);
+      south = Math.min(south, y);
+      east = Math.max(east, x);
+      north = Math.max(north, y);
     }
-  } finally {
-    input.destroy();
+    const polygon: Polygon = { type: 'Polygon', coordinates };
+    for (const i of index.range(west, south, east, north)) {
+      const row = points[i];
+      const inside = booleanPointInPolygon([row.longitude, row.latitude], polygon, { ignoreBoundary: false });
+      if (inside && !row.prefectures.includes(prefecture)) row.prefectures.push(prefecture);
+    }
   }
   const missing = points.find((p) => !p.prefectures.length);
   if (missing) throw Error(`No N03 prefecture for ${missing.name} (${missing.source_ref})`);

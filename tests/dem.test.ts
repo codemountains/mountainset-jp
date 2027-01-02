@@ -24,10 +24,14 @@ async function cache(t: TestContext) {
 }
 
 function tile() {
-  const image = new PNG({ width: 256, height: 256 });
-  // Point zero projects to (163, 150). Its eastern neighbors are sea level and no data.
-  for (const [i, value] of [175655, 0, 0x800000].entries()) {
-    const offset = (150 * 256 + 163 + i) * 4;
+  const size = 256;
+  const image = new PNG({ width: size, height: size });
+  const pointZero = { x: 163, y: 150 };
+  const summitCentimeters = 175655;
+  const seaLevel = 0;
+  const noData = 0x800000;
+  for (const [dx, value] of [summitCentimeters, seaLevel, noData].entries()) {
+    const offset = (pointZero.y * size + pointZero.x + dx) * 4;
     image.data.writeUIntBE(value, offset, 3);
     image.data[offset + 3] = 255;
   }

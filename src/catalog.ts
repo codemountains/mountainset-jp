@@ -85,13 +85,14 @@ function registry(root: string) {
   return new Map(rows.map((r) => [locationKey(r), r]));
 }
 
-// A source update never allocates an ID or guesses which ID should move.
-export function locationsCsv(places: Place[], root: string) {
+const needsReview = '';
+
+export function candidateLocationsCsv(places: Place[], root: string) {
   const known = registry(root);
   const rows = places.map((p) => {
     const old = known.get(locationKey(p));
     return {
-      mountain_id: old?.name_ja === p.name ? old.mountain_id : '',
+      mountain_id: old?.name_ja === p.name ? old.mountain_id : needsReview,
       name_ja: p.name,
       longitude: p.longitude,
       latitude: p.latitude,

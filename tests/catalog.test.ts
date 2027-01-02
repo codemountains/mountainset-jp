@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { assemble, catalog, locationsCsv, sampleCsv, samples } from '../src/catalog.ts';
+import { assemble, candidateLocationsCsv, catalog, sampleCsv, samples } from '../src/catalog.ts';
 import { merge, type Place } from '../src/place.ts';
 
 const peak = '乗鞍岳,のりくらだけ,,北アルプス,新潟県|長野県,137.799157,36.788274,gsi-major/463,2469';
@@ -49,7 +49,7 @@ test('IDs belong to reviewed points, independent of order and homonyms', (t) => 
   set('locations', first.replace('乗鞍岳', '乗鞍'), second);
   assert.equal(build()[0].mountain_id, 'mountain-000001');
   const [p] = catalog(root);
-  assert.match(locationsCsv([{ ...p, longitude: p.longitude + 0.01 }], root), /\n,乗鞍,/);
+  assert.match(candidateLocationsCsv([{ ...p, longitude: p.longitude + 0.01 }], root), /\n,乗鞍,/);
 });
 
 test('reject duplicate IDs, wrong tiles, lost rows and invalid source fields', (t) => {
@@ -126,7 +126,8 @@ test('nearby massif and summit stay distinct and ambiguous readings are not merg
   const distant = make('東岳', 139.1);
   const a = make('甲山', 139.0001),
     b = make('乙山', 139.0002);
-  const merged = merge([massif, make('東嶽', 139.002), distant, a, b], [summit]);
-  assert.deepEqual(merged, [summit, massif, distant, a, b]);
-  assert.deepEqual(summit.aliases, ['東嶽']);
+  const [merged, ...others] = merge([massif, make('東嶽', 139.002), distant, a, b], [summit]);
+  assert.deepEqual(others, [massif, distant, a, b]);
+  assert.deepEqual(merged, { ...summit, readings: ['やま', 'やま'], aliases: ['東嶽'] });
+  assert.deepEqual(summit.aliases, []);
 });

@@ -11,7 +11,6 @@ const columns = ['x', 'y', 'lon', 'lat', 'name', 'kana', 'Aname', 'Akana', 'gaij
 type Tile = [number, number];
 type NaturalRow = [number, number, number, number, string, string, string, string, string];
 
-// One x followed by all surveyed y values on each line.
 function inventory(text: string): Tile[] {
   const tiles = new Map<string, Tile>();
   for (const line of text.split(/\r?\n/)) {

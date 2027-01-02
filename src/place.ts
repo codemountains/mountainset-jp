@@ -14,18 +14,20 @@ export type Place = Position & {
 };
 
 export const locationKey = (p: Position) => p.longitude + ',' + p.latitude;
-export const key = (s: string) =>
+export const matchKey = (s: string) =>
   s
     .normalize('NFKC')
     .replace(/[ケがガ峯嶽ツノ龍萊ェ]/g, (c) => 'ヶヶヶ峰岳ッの竜莱エ'['ケがガ峯嶽ツノ龍萊ェ'.indexOf(c)]);
 
-// Use a narrower comparison for aliases to retain distinct spellings.
 export const searchKey = (s: string) =>
   s
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
     .replaceAll('ゖ', 'け');
+
+export const summitName = (massif: string, peak: string) => `${massif}（${peak}）`;
+const peakName = (name: string) => name.match(/（(.+)）$/)?.[1] ?? name;
 
 export function distance(a: Position, b: Position) {
   return (
@@ -63,8 +65,7 @@ const natural = z.strictObject({
   gaijiFlg: z.string(),
 });
 
-// Reviewed GSI map labels, keyed by tile and original spelling. Anno vt_code 312.
-const labels = new Map([
+const correctedNames = new Map([
   ['28196/13245/祗園山', '祇園山'],
   ['28323/13360/笠祓岳', '笠祇岳'],
   ['28347/13276/失筈岳', '矢筈岳'],
@@ -78,7 +79,7 @@ const labels = new Map([
   ['29419/11922/辺留加蜂', '辺留加峰'],
 ]);
 // experimental_anno, ftCode 0312
-const annotations = new Map([
+const correctedAliases = new Map([
   ['28216/13176/逢莱山', '蓬莱山'], // 46797-11952-i-112
   ['28627/13004/嫦峨山', '嫦娥山'], // 48423-12519-i-141 (y=13003)
   ['28963/12735/砦殿山', '岩殿山'], // 49752-13380-i-39
@@ -106,9 +107,9 @@ export function readNatural(path: string): Place[] {
     const tile = r.x + '/' + r.y;
     if (project([r.lon, r.lat], 15).map(Math.floor).join('/') !== tile) throw Error('Wrong tile: ' + tile);
     const ref = tile + '/' + r.name;
-    const name = labels.get(ref) ?? r.name;
+    const name = correctedNames.get(ref) ?? r.name;
     const readings = r.kana.split(',');
-    const aliases = [variant(r.name, r.gaijiFlg), r.Aname, r.Akana, annotations.get(ref) ?? ''];
+    const aliases = [variant(r.name, r.gaijiFlg), r.Aname, r.Akana, correctedAliases.get(ref) ?? ''];
     if (ref === '28435/13011/樋佐毛川')
       readings.splice(0, readings.length, 'ひさげやま'); // 47664-12495-i-4
     else if (name !== r.name) {
@@ -145,8 +146,14 @@ export function deduplicate(p: Place) {
   p.areas = distinct(p.areas);
 }
 
-export function merge(base: Place[], summits: Place[]) {
-  const byName = Map.groupBy(base, (p) => key(p.name));
+function onlyNeighbor(summit: Place, candidates: Place[]) {
+  const nearby = new Set(candidates.filter((p) => distance(p, summit) < 50));
+  return nearby.size === 1 ? [...nearby][0] : undefined;
+}
+
+export function merge(base: Place[], listedSummits: Place[]) {
+  const summits = structuredClone(listedSummits);
+  const byName = Map.groupBy(base, (p) => matchKey(p.name));
   const byReading = new Map<string, Place[]>();
   const unmatched = new Set(base);
   for (const p of base)
@@ -156,26 +163,24 @@ export function merge(base: Place[], summits: Place[]) {
     }
 
   for (const summit of summits) {
-    // A named peak and its massif can both have valid, distinct locations.
-    const peak = summit.name.match(/（(.+)）$/)?.[1] ?? summit.name;
+    const peak = peakName(summit.name);
     const names = peak === '富士山' ? [peak, '剣ヶ峯'] : [peak];
     for (const name of names)
-      for (const p of byName.get(key(name)) ?? []) {
+      for (const p of byName.get(matchKey(name)) ?? []) {
         if (!unmatched.has(p) || distance(p, summit) >= 1500) continue;
         unmatched.delete(p);
         summit.readings.push(...p.readings);
         summit.aliases.push(p.name, ...p.aliases);
       }
   }
-  // Only resolve a conflicting historical label when exactly one point is close enough.
   for (const summit of summits) {
-    const candidates = new Set(byReading.get(summit.readings[0]));
-    for (const alias of summit.aliases) for (const p of byName.get(key(alias)) ?? []) candidates.add(p);
-    const nearby = [...candidates].filter((p) => unmatched.has(p) && distance(p, summit) < 50);
-    if (nearby.length !== 1) continue;
-    const [p] = nearby;
-    unmatched.delete(p);
-    if (summit.aliases.includes(p.name)) summit.readings.push(...p.readings);
+    const sameReading = byReading.get(summit.readings[0]) ?? [];
+    const sameAlias = summit.aliases.flatMap((alias) => byName.get(matchKey(alias)) ?? []);
+    const candidates = [...sameReading, ...sameAlias].filter((p) => unmatched.has(p));
+    const neighbor = onlyNeighbor(summit, candidates);
+    if (!neighbor) continue;
+    unmatched.delete(neighbor);
+    if (summit.aliases.includes(neighbor.name)) summit.readings.push(...neighbor.readings);
   }
   return [...summits, ...unmatched];
 }
