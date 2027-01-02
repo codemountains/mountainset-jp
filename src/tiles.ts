@@ -6,12 +6,13 @@ export function tileUrl(source: 'gsi-dem10b' | 'gsi-natural', tile: string) {
   return sources[source].tiles.replace('{x}/{y}', tile);
 }
 
-// One request at a time per survey. Never cache partial or throttled responses.
+const minimumDelayMs = 160;
+
 export function download(url: string): Promise<Buffer>;
 export function download(url: string, allowMissing: true): Promise<Buffer | null>;
 export async function download(url: string, allowMissing = false): Promise<Buffer | null> {
   for (let attempt = 0; ; attempt++) {
-    await delay(160 * 2 ** attempt);
+    await delay(minimumDelayMs * 2 ** attempt);
     const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(45_000) });
     if (response.status !== 200 || !response.body) {
       await response.body?.cancel();

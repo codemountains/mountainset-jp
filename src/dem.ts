@@ -49,7 +49,6 @@ export async function sampleDem(points: DemPoint[], directory: string, offline =
     else tiles.set(tile, [index]);
   }
   if (!offline) await mkdir(directory, { recursive: true });
-  // Process one image at a time, even for a nationwide refresh.
   const samples: DemSample[] = [];
   for (const [tile, indices] of tiles) {
     const file = `14-${tile.replace('/', '-')}.png`;

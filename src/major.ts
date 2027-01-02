@@ -1,10 +1,9 @@
 import { parse } from 'csv-parse/sync';
-import type { Place } from './place.ts';
+import { summitName, type Place } from './place.ts';
 
 const columns = '連番,索引番号,山名＜山頂名＞,山名よみ＜山頂名よみ＞,標高値(m),種別,都道府県,緯度,経度';
 
 // The 2026-03-31 PDF identifies four glyphs lost in the CP932 export.
-// Match both the row number and the original title to avoid silent substitutions.
 const corrections = new Map([
   ['207/薬?山', '薬萊山'],
   ['214/蔵王山＜?風岳＞', '蔵王山＜屛風岳＞'],
@@ -38,7 +37,7 @@ function names(serial: string, title: string, kana: string, notes: string) {
   // ＜＞ identifies a particular summit of a massif. （） gives alternate spellings.
   const peak = fixed.match(/＜([^＜＞]+)＞/)?.[1];
   if (fixed.includes('＜') && !peak) throw Error(`Invalid peak name: ${title}`);
-  const name = peak && main !== '富士山' ? `${main}（${terms(peak)[0]}）` : main;
+  const name = peak && main !== '富士山' ? summitName(main, terms(peak)[0]) : main;
   const note = notes.split(/[ＨHＲR][0-9０-９]+|山名変更|山名（よみ）訂正|山頂名追加/)[0];
   const extra = /標高|最高峰/.test(note) ? [] : terms(note);
   if (name === '富士山') extra.push('剣ヶ峰');
